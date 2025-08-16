@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Eisenhower Tasks — Single File App</title>
+<style>
+  :root{ --radius:18px; --shadow:0 16px 50px rgba(0,0,0,.18); --border:1px solid var(--stroke); }
+  body.theme-light{
+    --bg: radial-gradient(1000px 600px at 15% 10%, #bb59bb 0, transparent 60%),
+          radial-gradient(900px 600px at 85% 90%, #31deca 0, transparent 60%),
+          linear-gradient(160deg, #c44040, #aa92e3 60%);
+    --card:#ffffffd9; --stroke:#e7e7f2; --text:#1f2430; --muted:#667085; --accent:#7c3aed;
+    --success:#16a34a; --warn:#ef4444; --chip:#f1f5f9; --chipText:#334155;
+  }
+  body.theme-dark{
+    --bg: radial-gradient(1200px 700px at 12% 18%, #033154 0, transparent 55%),
+          radial-gradient(1000px 700px at 82% 88%, #022d4e 0, transparent 55%),
+          linear-gradient(160deg, #011a35, #0f2505 70%);
+    --card:#0f1222cc; --stroke:#252e45; --text:#eef2ff; --muted:#a5adcf; --accent:#a78bfa;
+    --success:#22c55e; --warn:#f87171; --chip:#0b1220; --chipText:#cbd5e1;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0; background:var(--bg); color:var(--text); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial; display:grid; place-items:center}
+  .wrap{width:min(1100px,95vw); padding:18px; position:relative}
+
+  header{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:6px 0 16px}
+  h1{margin:0; font-size:clamp(20px,3.6vw,32px); display:flex; gap:10px; align-items:center}
+  .meta{display:flex; gap:10px; align-items:center; color:var(--muted)}
+  .btn{background:transparent; border:var(--border); color:var(--text); padding:10px 14px; border-radius:12px; font-weight:700; cursor:pointer}
+  .btn.primary{background:linear-gradient(180deg, color-mix(in oklab, var(--accent) 80%, white), var(--accent)); color:#fff; border-color:transparent}
+  .btn.ghost{background:var(--chip); color:var(--text); border-color:transparent}
+
+  .card{background:var(--card); backdrop-filter: blur(10px); border:var(--border); box-shadow:var(--shadow); border-radius:var(--radius);}
+
+  .toolbar{display:grid; grid-template-columns: 1fr auto; gap:12px; padding:14px;margin-bottom:20px}
+  .toolbar .left{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  input[type="text"], input[type="date"], input[type="number"], select{background:transparent; border:var(--border); color:var(--text); padding:10px 12px; border-radius:10px; outline:none}
+  input::placeholder{color:var(--muted)}
+
+  .grid{display:grid; gap:12px; grid-template-columns:1fr;}
+  @media(min-width:980px){ .grid{grid-template-columns:1fr 1fr} }
+
+  .quad{padding:12px}
+  .quad h3{margin:0 0 10px; font-size:16px; letter-spacing:.4px; display:flex; justify-content:space-between; align-items:center}
+  .quad .count{color:var(--muted); font-size:12px}
+  .list{min-height:220px; padding:8px; display:grid; gap:8px}
+  .list.empty::before{content:'Drop tasks here'; color:var(--muted); font-size:12px}
+
+  .task{background:var(--chip); 
+    color:var(--chipText); 
+    border:1px dashed color-mix(in oklab, var(--stroke) 60%, 
+    transparent); 
+    border-radius:10px; 
+    padding:6px 8px; 
+    display:grid; 
+    gap:6px; 
+    cursor:grab}
+  .task.dragging{opacity:.5}
+  .task .top{display:flex; align-items:center; gap:8px}
+  .task .title{font-weight:800; color:var(--text)}
+  .task .badges{display:flex; gap:4px; flex-wrap:wrap}
+  .chip{background:color-mix(in oklab, var(--accent) 12%, transparent); 
+    color:var(--text); border:1px solid color-mix(in oklab, 
+    var(--stroke) 40%, transparent); 
+    padding:2px 6px; border-radius:999px; font-size:11px}
+  .chip.due{background:color-mix(in oklab, var(--warn) 12%, transparent)}
+  .chip.tag{background:color-mix(in oklab, var(--success) 12%, transparent)}
+  .task .actions{display:flex; gap:6px; justify-content:flex-end}
+  .task .iconbtn{background:transparent; border:none; color:var(--muted); cursor:pointer}
+  .task.done .title{text-decoration:line-through; opacity:.7}
+  .selected{outline:2px solid color-mix(in oklab, var(--accent) 45%, transparent)}
+
+  .status{display:flex; gap:10px; align-items:center; color:var(--muted); margin-top:10px}
+  .footer{margin-top:10px; color:var(--muted); font-size:13px}
+</style>
+</head>
+<body class="theme-light">
+  <div class="wrap">
+    <header>
+      <h1>📦 Eisenhower Tasks <span style="font-weight:400;color:var(--muted)">— Single File</span></h1>
+      <div class="meta">
+        <button id="toggleTheme" class="btn">🌙 Dark / ☀️ Light</button>
+        <button id="exportBtn" class="btn">Export JSON</button>
+        <label class="btn ghost" style="cursor:pointer">Import JSON<input id="importFile" type="file" accept="application/json" style="display:none"></label>
+      </div>
+    </header>
+
+    <div class="card toolbar">
+      <div class="left">
+        <input id="title" type="text" placeholder="New task (e.g., 'Finish portfolio case study')"/>
+        <input id="due" type="date"/>
+        <input id="est" type="number" min="1" step="1" placeholder="min" style="width:90px"/>
+        <input id="tag" type="text" placeholder="tag (optional)" style="width:140px"/>
+        <select id="uiSelect" title="Urgent/Important">
+          <option value="UI">Urgent + Important (Do)</option>
+          <option value="UN">Urgent, Not Important (Delegate)</option>
+          <option value="NI">Not Urgent, Important (Schedule)</option>
+          <option value="NN">Not Urgent, Not Important (Eliminate)</option>
+        </select>
+        <button id="add" class="btn primary">Add</button>
+      </div>
+      <div class="right">
+        <input id="search" type="text" placeholder="Search tasks (title/tag) — /" style="width:260px"/>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="card quad" data-quad="UI">
+        <h3>🔴 Do (Urgent + Important) <span class="count" id="cUI"></span></h3>
+        <div class="list" id="UI" aria-label="Do"></div>
+      </section>
+      <section class="card quad" data-quad="UN">
+        <h3>🟠 Delegate (Urgent, Not Important) <span class="count" id="cUN"></span></h3>
+        <div class="list" id="UN" aria-label="Delegate"></div>
+      </section>
+      <section class="card quad" data-quad="NI">
+        <h3>🟢 Schedule (Not Urgent, Important) <span class="count" id="cNI"></span></h3>
+        <div class="list" id="NI" aria-label="Schedule"></div>
+      </section>
+      <section class="card quad" data-quad="NN">
+        <h3>🔵 Eliminate (Not Urgent, Not Important) <span class="count" id="cNN"></span></h3>
+        <div class="list" id="NN" aria-label="Eliminate"></div>
+      </section>
+    </div>
+
+    <div class="status">
+      <span>Shortcuts: <b>N</b>=New, <b>/</b>=Search, <b>Enter</b>=Add, <b>Del</b>=Delete, <b>U</b>/<b>I</b>=toggle urgent/important, <b>1..4</b>=move to Do/Delegate/Schedule/Eliminate.</span>
+    </div>
+
+    <div class="footer">Everything is stored locally (LocalStorage). Single-file, no libraries.</div>
+  </div>
+
+<script>
+(function(){
+  const KEY='ematrix_v1';
+  const $=id=>document.getElementById(id);
+  const els={ title:$('title'), due:$('due'), est:$('est'), tag:$('tag'), add:$('add'), ui:$('uiSelect'), search:$('search') };
+  const lists={ UI:$('UI'), UN:$('UN'), NI:$('NI'), NN:$('NN') };
+  const counts={ UI:$('cUI'), UN:$('cUN'), NI:$('cNI'), NN:$('cNN') };
+
+  const tbtn=document.getElementById('toggleTheme');
+  tbtn.addEventListener('click',()=>{document.body.classList.toggle('theme-dark');document.body.classList.toggle('theme-light');localStorage.setItem('em_theme',document.body.classList.contains('theme-dark')?'dark':'light');});
+  const savedTheme=localStorage.getItem('em_theme'); if(savedTheme){document.body.classList.toggle('theme-dark',savedTheme==='dark');document.body.classList.toggle('theme-light',savedTheme!=='dark');} else {document.body.classList.add('theme-light');}
+
+  let data = JSON.parse(localStorage.getItem(KEY)||'[]');
+  function save(){ localStorage.setItem(KEY, JSON.stringify(data)); }
+
+  const id=()=>Math.random().toString(36).slice(2,8);
+  const qFor=v=>({UI:[true,true],UN:[true,false],NI:[false,true],NN:[false,false]})[v];
+  const quadOf=t=> (t.urgent? (t.important?'UI':'UN') : (t.important?'NI':'NN'));
+
+  function addTask(){
+    const title=els.title.value.trim(); if(!title) return;
+    const q=els.ui.value; const [urgent, important]=qFor(q);
+    const t={ id:id(), title, urgent, important, done:false, tag:els.tag.value.trim()||null, due:els.due.value||null, est:+els.est.value||null, created:Date.now() };
+    data.push(t); save(); els.title.value=''; els.tag.value=''; els.est.value=''; els.due.value=''; render();
+  }
+  els.add.addEventListener('click', addTask);
+  els.title.addEventListener('keydown', e=>{ if(e.key==='Enter'){ addTask(); }});
+
+  let q='';
+  els.search.addEventListener('input',()=>{ q=els.search.value.toLowerCase(); render(); });
+
+  function render(){
+    Object.values(lists).forEach(l=>{ l.innerHTML=''; l.classList.toggle('empty', true); });
+    const filtered=data.filter(t=> !q || (t.title.toLowerCase().includes(q) || (t.tag||'').toLowerCase().includes(q)) );
+    const byQuad={ UI:[],UN:[],NI:[],NN:[] };
+    filtered.forEach(t=> byQuad[quadOf(t)].push(t));
+    for(const k of ['UI','UN','NI','NN']){
+      counts[k].textContent = `(${byQuad[k].length})`;
+      const l=lists[k]; l.classList.toggle('empty', byQuad[k].length===0);
+      byQuad[k].sort((a,b)=> (a.done-b.done) || ((a.due||'').localeCompare(b.due||'')) || a.created-b.created);
+      byQuad[k].forEach(t=> l.appendChild(taskEl(t)));
+    }
+  }
+
+  let selectedId=null;
+  function taskEl(t){
+    const el=document.createElement('div'); el.className='task'+(t.done?' done':''); el.draggable=true; el.dataset.id=t.id;
+    const top=document.createElement('div'); top.className='top';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=t.done; cb.addEventListener('change',()=>{t.done=cb.checked; save(); render();});
+    const ttl=document.createElement('div'); ttl.className='title'; ttl.textContent=t.title;
+    top.append(cb, ttl);
+
+    const badges=document.createElement('div'); badges.className='badges';
+    if(t.due){ const d=document.createElement('span'); d.className='chip due'; d.textContent = `due ${t.due}`; badges.appendChild(d); }
+    if(t.est){ const e=document.createElement('span'); e.className='chip'; e.textContent = `${t.est} min`; badges.appendChild(e); }
+    if(t.tag){ const g=document.createElement('span'); g.className='chip tag'; g.textContent = `#${t.tag}`; badges.appendChild(g); }
+    const ui=document.createElement('span'); ui.className='chip'; ui.textContent = `${t.urgent?'Urgent':''}${t.urgent&&t.important?' · ':''}${t.important?'Important':''}`; badges.appendChild(ui);
+
+    const actions=document.createElement('div'); actions.className='actions';
+    const del=document.createElement('button'); del.className='iconbtn'; del.title='Delete'; del.textContent='🗑️'; del.addEventListener('click',()=>{ data=data.filter(x=>x.id!==t.id); save(); render(); });
+    const edit=document.createElement('button'); edit.className='iconbtn'; edit.title='Edit title'; edit.textContent='✏️'; edit.addEventListener('click',()=>{ const nv=prompt('Edit task title', t.title); if(nv!=null){ t.title=nv.trim()||t.title; save(); render(); }});
+    actions.append(edit, del);
+
+    el.append(top, badges, actions);
+
+    el.addEventListener('click', (e)=>{
+      if(selectedId===t.id){ selectedId=null; el.classList.remove('selected'); }
+      else { selectedId=t.id; document.querySelectorAll('.task.selected').forEach(x=>x.classList.remove('selected')); el.classList.add('selected'); }
+    });
+
+    el.addEventListener('dragstart', e=>{ el.classList.add('dragging'); e.dataTransfer.setData('text/plain', t.id); });
+    el.addEventListener('dragend', ()=> el.classList.remove('dragging'));
+    return el;
+  }
+
+  document.querySelectorAll('.quad').forEach(qd=>{
+    const list=qd.querySelector('.list');
+    list.addEventListener('dragover', e=>{ e.preventDefault(); });
+    list.addEventListener('drop', e=>{ e.preventDefault(); const tid=e.dataTransfer.getData('text/plain'); const t=data.find(x=>x.id===tid); if(!t) return; const q=qd.dataset.quad; const [u,i]=qFor(q); t.urgent=u; t.important=i; save(); render(); });
+  });
+
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='/'){ e.preventDefault(); els.search.focus(); return; }
+    if(e.key==='n' || e.key==='N'){ e.preventDefault(); els.title.focus(); return; }
+    if(e.key==='Enter' && document.activeElement===els.title){ e.preventDefault(); addTask(); return; }
+
+    const sel = selectedId && data.find(x=>x.id===selectedId);
+    if(!sel) return;
+    if(e.key==='Delete'){ data=data.filter(x=>x.id!==sel.id); selectedId=null; save(); render(); }
+    if(e.key==='u' || e.key==='U'){ sel.urgent=!sel.urgent; save(); render(); }
+    if(e.key==='i' || e.key==='I'){ sel.important=!sel.important; save(); render(); }
+    if(['1','2','3','4'].includes(e.key)){
+      const m={ '1':'UI','2':'UN','3':'NI','4':'NN' }[e.key]; const [u,i]=qFor(m); sel.urgent=u; sel.important=i; save(); render();
+    }
+  });
+
+  const exportBtn=document.getElementById('exportBtn'); const importFile=document.getElementById('importFile');
+  exportBtn.addEventListener('click', ()=>{ const blob=new Blob([JSON.stringify(data)],{type:'application/json'}); const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'eisenhower-tasks.json'}); a.click(); URL.revokeObjectURL(a.href); });
+  importFile.addEventListener('change', ()=>{ const f=importFile.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ data=JSON.parse(r.result||'[]'); save(); render(); }catch{ alert('Import failed'); } }; r.readAsText(f); });
+
+  render();
+})();
+</script>
+</body>
+</html>
